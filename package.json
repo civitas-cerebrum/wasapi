@@ -7,7 +7,8 @@
   "scripts": {
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc",
-    "test": "npx tsx tests/book-hive.test.ts",
+    "test": "npx tsx tests/exchange.test.ts && npx tsx tests/book-hive.test.ts",
+    "test:exchange": "npx tsx tests/exchange.test.ts",
     "test:coverage": "npx test-coverage",
     "postinstall": "node scripts/postinstall.js",
     "prepublishOnly": "npm run build"

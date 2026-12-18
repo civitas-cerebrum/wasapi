@@ -179,6 +179,7 @@ const api = new WasapiClient.Builder()
 | `setLogRequestBody(bool)` | `false` | Logs JSON request body. |
 | `setDetailedLogging(bool)` | `false` | Logs response body. |
 | `setFollowRedirects(bool)` | `false` | Native `fetch` redirect mode. |
+| `setOnExchange(listener)` | — | Called with every raw exchange (request, response, `callId`); see README §Exchange listeners. `client.onExchange(l)` and `addExchangeListener(l)` add listeners later; `getCallId(response)` reads the id. The data is not redacted. |
 
 ### Reading config from a `ContextStore`
 
