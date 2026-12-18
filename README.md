@@ -131,6 +131,7 @@ class CacheApi {
 | `setLogRequestBody(bool)` | Log request body | `false` |
 | `setDetailedLogging(bool)` | Log response body | `false` |
 | `setFollowRedirects(bool)` | Follow HTTP redirects | `false` |
+| `setOnExchange(listener)` | Listen to every exchange (see [Exchange listeners](#exchange-listeners)) | — |
 | `build(ApiClass)` | Build typed API proxy | — |
 
 Pass a `ContextStore` instance to the constructor to read defaults from configuration:
@@ -183,6 +184,39 @@ Every decorated method returns an `ApiCall<T>` — a lazy request descriptor tha
 |-------|-------------|
 | `FailedCallException` | Thrown in strict mode on non-2xx. Has `statusCode`, `responseBody`, `url`. |
 | `WasapiException` | General library error (timeout, missing config, etc.) |
+
+## Exchange listeners
+
+Every request a client makes can be observed, for evidence recorders and test reporters:
+
+```typescript
+import { WasapiClient, addExchangeListener, getCallId, ApiExchange } from '@civitas-cerebrum/wasapi';
+
+const client = new WasapiClient.Builder()
+  .setBaseUrl('https://api.example.com')
+  .setOnExchange(e => console.log(e.callId, e.request.method, e.request.url, e.response?.status))
+  .buildRaw();
+
+const off = client.onExchange((e: ApiExchange) => { /* this client only */ });
+const offAll = addExchangeListener(e => { /* every client in the process */ });
+
+const res = await client.execute({ method: 'GET', path: '/users/42' });
+getCallId(res); // the callId of the exchange that produced res
+off(); offAll();
+```
+
+| Field | Content |
+|-------|---------|
+| `callId` | Unique within the process (`<pid>-<n>`); `getCallId(response)` returns it |
+| `startedAt`, `durationMs` | ISO 8601 start time and the time to the settled response |
+| `request` | `method`, the resolved `url` (query included), `path` (path params resolved), `query`, the `headers` actually sent (client defaults and the JSON content type included), `body` (the value before `JSON.stringify`; `'[form-data]'` for FormData) |
+| `response` | `status`, `statusText`, `headers`, parsed `body`, `rawBody` |
+| `error` | `{ name, message }` for a network error or timeout; the listener is still called, then `execute` rejects |
+
+- Listeners run after the response settles (or the request fails), before `execute` resolves or rejects.
+- A listener that throws is ignored (logged under `wasapi:exchange`); it never fails a request.
+- The call id is kept outside the response: `JSON.stringify`, `Object.keys` and deep equality of an `ApiResponse` are unchanged.
+- **The data is raw**: tokens, passwords and cookies are passed as sent and received. Redact before writing an exchange anywhere.
 
 ## Logging
 

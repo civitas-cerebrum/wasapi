@@ -1,3 +1,5 @@
+import type { ExchangeListener } from './ApiExchange';
+
 export enum HttpMethod {
   GET = 'GET',
   POST = 'POST',
@@ -27,6 +29,8 @@ export interface ClientConfig {
   logRequestBody: boolean;
   detailedLogging: boolean;
   followRedirects: boolean;
+  /** Called with every exchange this client makes (raw data, see `ApiExchange`). */
+  onExchange?: ExchangeListener;
 }
 
 export interface CallOptions {

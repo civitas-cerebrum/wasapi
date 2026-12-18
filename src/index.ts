@@ -18,3 +18,7 @@ export { WasapiException } from './exceptions/WasapiException';
 
 // Logger
 export { log, createLogger } from './logger/Logger';
+
+// Exchanges (raw request/response records for listeners)
+export { addExchangeListener, getCallId } from './models/ApiExchange';
+export type { ApiExchange, ExchangeListener } from './models/ApiExchange';
