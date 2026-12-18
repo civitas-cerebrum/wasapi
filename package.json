@@ -11,7 +11,8 @@
     "test:exchange": "npx tsx tests/exchange.test.ts",
     "test:coverage": "npx test-coverage",
     "postinstall": "node scripts/postinstall.js",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test:hooks": "node --test .claude/hooks/release-guard.test.mjs"
   },
   "files": [
     "dist",
