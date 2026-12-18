@@ -5,6 +5,7 @@ import { ApiCall } from '../models/ApiCall';
 import { WasapiException } from '../exceptions/WasapiException';
 import { httpMetadata } from '../decorators/http';
 import { createLogger } from '../logger/Logger';
+import { ApiExchange, ExchangeListener, emitExchange, nextCallId, stampCallId } from '../models/ApiExchange';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -12,13 +13,25 @@ const BODY_METHODS = new Set([HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH]
 
 export class WasapiClient {
   readonly config: ClientConfig;
+  readonly #exchangeListeners = new Set<ExchangeListener>();
 
   private constructor(config: ClientConfig) {
     this.config = config;
+    if (config.onExchange) this.#exchangeListeners.add(config.onExchange);
+  }
+
+  /**
+   * Listen to every exchange this client makes: called after the response settles (or the request
+   * fails), before `execute` resolves or rejects. The exchange is raw, secrets included. A listener
+   * that throws is ignored. Returns the function that removes the listener.
+   */
+  onExchange(listener: ExchangeListener): () => void {
+    this.#exchangeListeners.add(listener);
+    return () => { this.#exchangeListeners.delete(listener); };
   }
 
   async execute<T>(requestConfig: RequestConfig): Promise<ApiResponse<T>> {
-    const url = this.buildUrl(requestConfig);
+    const { url, path: resolvedPath } = this.buildUrl(requestConfig);
     const headers = { ...this.config.headers, ...requestConfig.headers };
     const reqLog = createLogger('request');
     const resLog = createLogger('response');
@@ -61,11 +74,38 @@ export class WasapiClient {
       reqLog('Body: %O', requestConfig.body);
     }
 
+    const callId = nextCallId();
+    const startedAt = new Date();
+    const exchange = (): ApiExchange => ({
+      callId,
+      startedAt: startedAt.toISOString(),
+      durationMs: Date.now() - startedAt.getTime(),
+      request: {
+        method: requestConfig.method as string,
+        url,
+        path: resolvedPath,
+        ...(requestConfig.queryParams ? { query: { ...requestConfig.queryParams } } : {}),
+        headers: { ...(init.headers as Record<string, string>) },
+        ...(requestConfig.formData ? { body: '[form-data]' } : requestConfig.body !== undefined ? { body: requestConfig.body } : {}),
+      },
+    });
+
     try {
       const res = await fetch(url, init);
       clearTimeout(timer);
 
       const apiResponse = await ApiResponse.fromFetch<T>(res);
+      stampCallId(apiResponse, callId);
+      emitExchange({
+        ...exchange(),
+        response: {
+          status: apiResponse.status,
+          statusText: apiResponse.statusText,
+          headers: { ...apiResponse.headers },
+          body: apiResponse.body,
+          rawBody: apiResponse.rawBody,
+        },
+      }, this.#exchangeListeners);
 
       // Log response
       resLog('%d %s', apiResponse.status, apiResponse.statusText);
@@ -77,14 +117,23 @@ export class WasapiClient {
       return apiResponse;
     } catch (err: unknown) {
       clearTimeout(timer);
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        throw new WasapiException(`Request timed out after ${timeout}s: ${requestConfig.method} ${url}`);
-      }
-      throw err;
+      const timedOut = err instanceof DOMException && err.name === 'AbortError';
+      const failure = timedOut
+        ? new WasapiException(`Request timed out after ${timeout}s: ${requestConfig.method} ${url}`)
+        : err;
+      // emitExchange swallows a listener's throw, so what lands here is the request's own failure.
+      emitExchange({
+        ...exchange(),
+        error: {
+          name: failure instanceof Error ? failure.name : 'Error',
+          message: failure instanceof Error ? failure.message : String(failure),
+        },
+      }, this.#exchangeListeners);
+      throw failure;
     }
   }
 
-  private buildUrl(config: RequestConfig): string {
+  private buildUrl(config: RequestConfig): { url: string; path: string } {
     let path = config.path;
 
     // Substitute path params — :param style (replaceAll for repeated params)
@@ -116,7 +165,7 @@ export class WasapiClient {
       }
     }
 
-    return url;
+    return { url, path: normalizedPath };
   }
 
   /**
@@ -221,6 +270,7 @@ export class WasapiClient {
     #logRequestBody = false;
     #detailedLogging = false;
     #followRedirects = false;
+    #onExchange: ExchangeListener | undefined;
 
     constructor(store?: ContextStore) {
       if (store) {
@@ -268,6 +318,12 @@ export class WasapiClient {
       return this;
     }
 
+    /** Listen to every exchange of the built client (raw data, see `ApiExchange`). */
+    setOnExchange(listener: ExchangeListener): this {
+      this.#onExchange = listener;
+      return this;
+    }
+
     build<T>(ApiClass: new () => T): T {
       if (!this.#baseUrl) {
         throw new WasapiException('baseUrl is required. Call setBaseUrl() before build().');
@@ -281,6 +337,7 @@ export class WasapiClient {
         logRequestBody: this.#logRequestBody,
         detailedLogging: this.#detailedLogging,
         followRedirects: this.#followRedirects,
+        ...(this.#onExchange ? { onExchange: this.#onExchange } : {}),
       };
 
       const client = new WasapiClient(config);
@@ -304,6 +361,7 @@ export class WasapiClient {
         logRequestBody: this.#logRequestBody,
         detailedLogging: this.#detailedLogging,
         followRedirects: this.#followRedirects,
+        ...(this.#onExchange ? { onExchange: this.#onExchange } : {}),
       };
 
       return new WasapiClient(config);

@@ -1,16 +1,18 @@
 {
   "name": "@civitas-cerebrum/wasapi",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "A lightweight REST API client library with fluent builder, typed responses, and decorator-based API definitions.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc",
-    "test": "npx tsx tests/book-hive.test.ts",
+    "test": "npx tsx tests/exchange.test.ts && npx tsx tests/book-hive.test.ts",
+    "test:exchange": "npx tsx tests/exchange.test.ts",
     "test:coverage": "npx test-coverage",
     "postinstall": "node scripts/postinstall.js",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test:hooks": "node --test .claude/hooks/release-guard.test.mjs"
   },
   "files": [
     "dist",

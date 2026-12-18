@@ -29,6 +29,12 @@ jobs:
       - name: 🛠️ Build package
         run: npm run build
 
+      - name: 🛡️ Run Release Guard Tests
+        run: node --test .claude/hooks/release-guard.test.mjs
+
+      - name: 🔁 Run Exchange Hook Tests
+        run: npx tsx tests/exchange.test.ts
+
       - name: 🐳 Start BookHive API
         run: docker compose up -d
 
