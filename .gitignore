@@ -6,3 +6,6 @@
 .env.local
 test-coverage-report.md
 test-coverage-report.txt
+/.claude/*
+!/.claude/settings.json
+!/.claude/hooks/
